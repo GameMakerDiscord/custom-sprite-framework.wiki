@@ -1,3 +1,34 @@
+**This documentation is for the version 2.9.**
+
+Version 2.9 comes with a major update. Backup your project before updating. The internal algorithms and the outer scripts have been changed and may potentially cause unintended behaviour - if you find a bug, please report it either on the marketplace or github. Read the changes carefully and update your implementations accordingly. I'm also planning to update this to GMS2 once I grab a license in the end of August.
+
+#### Changelog
+* image_stream_add scripts now require a float between 0.0-1.0 for their origin arguments instead of ints. 1.0 is the width/height of the image to be loaded. This change makes sure that there are no resolution specific limitations by requiring to know the size of the sprite beforehand 
+* Added image_save_sheet(ind, fname, row_count) to save images as sheets instead of strips
+* Added image_stream_add_files - creates a single image from subimages saved as multiple files (coin_0.png, coin_1.png etc). The path specified must not contain the file type or the number.
+* Added image_stream_add_sheet - adds an image from a sheet rather than a strip. Requires row and column counts. Shows a warning in case the image size doesn't divide with the row/column counts properly.
+* Image_stream_add_ scripts and image_stream_receive now make sure that the added image is not larger than the texturepage's size. 
+* Added bbox support to images. Image streams will now automatically calculate the smallest possible collision box of an added image using Game Maker's built in functionality.
+* Added image_get_bbox_left, _bbox_top, _bbox_right, _bbox_bottom and image_set_bbox
+* Added clamp and removeback booleans to image_stream_start arguments. Clamp cuts the stored image on a texturepage to the bare minimum, getting rid of all the excess transparent sides. Removeback indicates whether to make all pixels with the background colour (left-bottom pixel) transparent.
+* Added image_stream_stop(group) - if the stream is active it will be stopped and all its data cleared from memory.
+* Added image_group_flush(group) - removes the given groups' texturepages from video memory. Read the documentation of background_flush for reference.
+* Added image_group_prefetch(group) - Places the given groups' texturepages into texture memory. Read the documentation of background_prefetch for reference.
+* Removed image_stream_finish_clamp. Use image_stream_start(..., ..., ..., ..., clamp, removeback) instead
+Made stream debug messages more informative
+
+
+**Internal:**
+* Reorganised majority of the code.
+* Localised the texturepage clamping functionality to image_stream_add scripts.
+* Added 4 internal scripts starting with '__is' to shorten common code in different scripts.
+* Separated image streaming into three types: strip, sheet and list. Each type is handled separately in the stream scripts.
+* Added enum __IS_STREAM_IMAGE to handle image specific stream data.
+* Added enums __ISG_IMG and __ISG_SUBIMG to make image data handling safer and easier to read. All scripts have been updated accordingly.
+* Updated the image format to store bbox data.
+* Updated the cache format from 1.0 to 1.1. The new format also stores bbox values. Image_cache_unpack supports both 1.0 and 1.1 versions, but sets the bbox data to the image size when loading 1.0 caches.
+* Removed "loading_3d" list from image stream. 3D images are now just handled as a __IS.TYPE_3D type in the regular "loading" list
+
 ##### Table of Contents  
 [Groups](#groups) – groups to handle memory management and texture pages 
 
@@ -16,165 +47,36 @@
 <a name="groups"/>
 
 ## Groups
-Image groups are used for storing the texturepages and image data. Image groups allow easier memory management and makes it easier to organise things. You can load images onto the group using [image_stream](#stream) or [image_cache](#cache) functions.
+Image groups are used for storing the texturepages and image data. Image groups allow easier memory management and makes it easier to organise things. You can load images into the group using [image_stream](#stream) or [image_cache](#cache) functions. 
 
-* [image_group_create(name)](#image_group_create)
-* [image_group_destroy(group)](#image_group_destroy)
-* [image_group_clear(group)](#image_group_clear)
-* [image_group_exists(group)](#image_group_exists)
-* [image_group_find_image(group,identifier)](#image_group_find_image)
+* [image_group_create(name)](#image_group_create) - creates an empty image group. Returns -1 if a group with the name already exists.
+* [image_group_destroy(name)](#image_group_destroy) - stops the stream if its running, clears the group and removes it and all its data from memory. Returns true on success and false if no such group exists.
+* [image_group_clear(name)](#image_group_clear) - stops the stream if its running, clears the group. Returns true on success and false if no such group exists.
+* [image_group_exists(name)](#image_group_exists) - returns whether a group with the specified name exists.
+* [image_group_find_image(name, identifier)](#image_group_find_image) - Returns the ID of an image with the specified identifier if it exists, otherwise it returns -1.
+* [image_group_flush(name)](#image_group_flush) - removes the given groups' texturepages from video memory. Read the documentation of background_flush for reference.
+* [image_group_prefetch(name)](#image_group_prefetch) - Places the given groups' texturepages into texture memory. Read the documentation of background_prefetch for reference.
 
 
-<a name="image_group_create"/>
-
-### image_group_create(name)
-| Argument | Description           |
-| -------- | --------------------- |
-| name     | The name of the group |
-
-Returns: String or -1
-
-#### Description
-
-Creates an image group that you can add data to using image_load_ functions or image_cache_ functions.
-
-Returns the group name if successful, else -1.
+| Argument   | Description           |
+| ---------- | --------------------- |
+| name       | The name of the group |
+| identifier | The sprite identifier that was applied to the sprite using image_stream_add_... |
 
 #### Example
 ```javascript
 txg_menu = image_group_create( "menu" );
-image_load_start( txg_menu , 1024 , 1024 , 1 );
-	image_load_add( "button_play" , working_directory + "button_play.png" , 3 , 0 , 0 );
-	image_load_add( "button_settings" , working_directory + "button_settings.png" , 3 , 0 , 0 );
-	image_load_add( "button_exit" , working_directory + "button_exit.png" , 3 , 0 , 0 );
-image_load_finish();
+image_stream_start( txg_menu, 1024, 1024, 1, false, true );
+    image_stream_add( "button_play", working_directory + "button_play.png", 3, 0.5, 0.5 );
+    image_stream_add_sheet( "button_settings", working_directory + "button_settings.png", 3, 2, 0.5, 0.5 );
+    image_stream_add_files( "button_exit", working_directory + "button_exit", 3, 0.5, 0.5 );
+image_stream_finish( txg_menu );
 
-img_play = image_load_get( "button_play" );
-img_settings = image_load_get( "button_settings" );
-img_exit = image_load_get( "button_exit" );
+img_play = image_group_find_image( "button_play" );
+img_settings = image_group_find_image( "button_settings" );
+img_exit = image_group_find_image( "button_exit" );
 ```
 
-
-
-
-
-<a name="image_group_destroy"/>
-
-### image_group_destroy(name)
-| Argument | Description           |
-| -------- | --------------------- |
-| name     | The name of the group |
-
-Returns: Boolean
-
-#### Description
-
-Deletes the group and frees all of the memory from the data that the group allocated.
-
-Returns false if the group didn’t exist.
-
-#### Example
-```javascript
-if( mouse_check_button_pressed( mb_left ) ){
-    image_group_destroy( "game" );
-    room_goto( rm_menu );
-}
-```
-
-
-
-
-<a name="image_group_clear"/>
-
-### image_group_clear(name)
-| Argument | Description           |
-| -------- | --------------------- |
-| name     | The name of the group |
-
-Returns: Boolean
-
-#### Description
-
-Clears the group and frees the memory allocated by image info and textures.
-
-Returns false if the group didn’t exist, else true.
-
-#### Example
-```javascript
-if( files_changed ){
-    image_group_clear( "menu" );
-
-    txg_menu = image_group_create( "menu" );
-    image_load_start( txg_menu , 1024 , 1024 , 1 );
-        image_load_add( "button_play" , working_directory + "button_play.png" , 3 , 0 , 0 );
-        image_load_add( "button_settings" , working_directory + "button_settings.png" , 3 , 0 , 0 );
-        image_load_add( "button_exit" , working_directory + "button_exit.png" , 3 , 0 , 0 );
-    image_load_finish();
-
-    img_play = image_load_get( "button_play" );
-    img_settings = image_load_get( "button_settings" );
-    img_exit = image_load_get( "button_exit" );
-}
-```
-
-
-
-
-<a name="image_group_exists"/>
-
-### image_group_exists(name)
-| Argument | Description           |
-| -------- | --------------------- |
-| name     | The name of the group |
-
-Returns: Boolean
-
-#### Description
-
-Returns whether the group exists or not (true,false)
-
-#### Example
-```javascript
-if( !image_group_exists("menu" ) ){
-    txg_menu = image_group_create( "menu" );
-    image_load_start( txg_menu , 1024 , 1024 , 1 );
-        image_load_add( "button_play" , working_directory + "button_play.png" , 3 , 0 , 0 );
-        image_load_add( "button_settings" , working_directory + "button_settings.png" , 3 , 0 , 0 );
-        image_load_add( "button_exit" , working_directory + "button_exit.png" , 3 , 0 , 0 );
-    image_load_finish();
-
-    img_play = image_load_get( "button_play" );
-    img_settings = image_load_get( "button_settings" );
-    img_exit = image_load_get( "button_exit" );
-}
-```
-
-
-
-<a name="image_group_find_image"/>
-
-### image_group_find_image(group, identifier)
-| Argument   | Description           |
-| ---------- | --------------------- |
-| group      | The name of the group |
-| identifier | The sprite identifier that was applied to the sprite using image_load_add or image_load_add_3d |
-
-Returns: image or -1
-
-#### Description
-
-Returns the image that has the identifier, if no image is found, it returns -1.
-
-#### Example
-```javascript
-var _cache = image_cache_load( working_directory + "main.ic" );
-image_cache_unpack( "main" , _cache );
-image_cache_delete( _cache );
-
-img_coin = image_group_find_image( "main" , "player" );
-img_stuff = image_group_find_image( "main" , "baddie" );
-img_random = image_group_find_image( "main" , "wall" );
-```
 
 
 ---
@@ -183,30 +85,34 @@ img_random = image_group_find_image( "main" , "wall" );
 
 ## Stream
 
-Image streams are used for loading images into the image system either from the computer or the internet. Image streams allow you to load images into multiple groups at the same time. If you are loading images only from the computer then you only need to use [image_stream_start](#image_stream_start) , [image_stream_add](#image_stream_add), [image_stream_add_3d](#image_stream_add_3d) and [image_stream_finish](#image_stream_finish), example code:
+Image streams are used for loading images into the image system either from the computer or the internet. Image streams allow you to load images into multiple groups at the same time. If you are loading images only from the computer then you only need to use [image_stream_start](#image_stream_start), [image_stream_add](#image_stream_add), [image_stream_add_files](#image_stream_add_files), [image_stream_add_sheet](#image_stream_add_sheet), [image_stream_add_3d](#image_stream_add_3d) and [image_stream_finish](#image_stream_finish), example code:
 
 ```javascript
+image_system_init();
+
 image_group_create( "main" );
-image_stream_start( "main" , 256 , 256 , 1 );
-    image_stream_add( "main" , "player" , "player.png" , 4 , 8 , 8 );
-    image_stream_add( "main" , "baddie" , "baddie.png" , 4 , 8 , 8 );
-    image_stream_add( "main" , "floor" , "floor.png" , 1 , 0 , 0 );
+image_stream_start( "main", 256, 256, 1, true, true );
+    image_stream_add( "main", "player", "player.png", 4, 0.5, 1.0 );
+    image_stream_add( "main", "baddie", "baddie.png", 4, 0.5, 1.0 );
+    image_stream_add( "main", "floor", "floor.png", 1, 0, 0 );
 image_stream_finish( "main" );
-img_player = image_group_find_image( "main" , "player" );
-img_baddie = image_group_find_image( "main" , "baddie" );
-img_floor = image_group_find_image( "main" , "floor" );
+
+img_player = image_group_find_image( "main", "player" );
+img_baddie = image_group_find_image( "main", "baddie" );
+img_floor = image_group_find_image( "main", "floor" );
 ```
 
-But if you are loading images from the computer and the internet, or only the internet, you need to use the “Image loaded” event in order to load them. To make sure that all of the image have arrived, and rerequest them if needed, you have to use [image_stream_receive](#image_stream_receive) and [image_stream_is_received](#image_stream_is_received). Example code:
+But if you are loading images from the computer and the internet, or just the internet, you need to use the async “Image loaded” event in order to load them. To make sure that all of the image have arrived, and rerequest them if needed, you have to use [image_stream_receive](#image_stream_receive) and [image_stream_is_received](#image_stream_is_received). Example code:
 
 CREATE EVENT
 ```javascript
-image_group_create( "main" );
+image_system_init();
 
-image_stream_start( "main" , 256 , 256 , 1 );
-    image_stream_add( "main" , "player" , "http://mysite.com/player.png" , 4 , 8 , 8 );
-    image_stream_add( "main" , "baddie" , "baddie.png" , 4 , 8 , 8 );
-    image_stream_add( "main" , "floor" , "http://mysite.com/floor.png" , 1 , 0 , 0 );
+image_group_create( "main" );
+image_stream_start( "main", 256, 256, 1, true, true );
+    image_stream_add( "main", "player", "player.png", 4, 0.5, 1.0 );
+    image_stream_add( "main", "baddie", "baddie.png", 4, 0.5, 1.0 );
+    image_stream_add( "main", "floor", "floor.png", 1, 0.0, 0.0 );
 ```
 IMAGE LOADED EVENT
 ```javascript
@@ -214,120 +120,118 @@ image_stream_receive( "main" );
 ```
 STEP EVENT
 ```javascript
-// Finishing the image stream is not safe to add to the image loaded event
-// Because image loaded event gets triggered ONLY when an image arrives from
-// The internet. It’s safe when you only download images and don’t add them from the computer.
+// image_stream_finish() is not safe to add to the image loaded event
+// because image loaded event gets triggered ONLY when an image arrives from
+// the internet. It may work in case you're only downloading images and not adding any from the computer.
 if( image_stream_is_active( "main" ) ){
     if( image_stream_is_received( "main" ) ){
         image_stream_finish( "main" );
-        img_player = image_group_find_image( "main" , "player" );
-        img_baddie = image_group_find_image( "main" , "baddie" );
-        img_floor = image_group_find_image( "main" , "floor" );
+        img_player = image_group_find_image( "main", "player" );
+        img_baddie = image_group_find_image( "main", "baddie" );
+        img_floor  = image_group_find_image( "main", "floor" );
     }
 }
 ```
 
-* [image_stream_start](#image_stream_start)(group,tex_page_width,tex_page_height,tex_offset) 
+
+
+* [image_stream_start](#image_stream_start)(group,tex_page_width,tex_page_height,tex_offset, clamp, removeback)
+* [image_stream_finish](#image_stream_finish)(group) 
 * [image_stream_add](#image_stream_add)(group,identifier,fname,subimg,xorig,yorig) 
+* [image_stream_add_files](#image_stream_add_files)(group,identifier,basename,xorig,yorig)
+* [image_stream_add_sheet](#image_stream_add_sheet)(group,identifier,fname,hor_count,ver_count,xorig,yorig)
 * [image_stream_add_3d](#image_stream_add_3d)(group,identifier,fname,subimg,xorig,yorig) 
 * [image_stream_receive](#image_stream_receive)(group) 
-* [image_stream_is_received](#image_stream_is_received)(group) 
-* [image_stream_is_active](#image_stream_is_active)(group) 
-* [image_stream_finish](#image_stream_finish)(group) 
-* [image_stream_finish_clamp](#image_stream_finish_clamp)(group) – when storing sprites on texpages, it removes the empty edges. Origins are fixed accordingly. 
-* [image_stream_progress](#image_stream_progress)(group)
+
+**Misc**
+* [image_stream_is_active](#image_stream_is_active)(group) - returns true if a stream has been started with image_stream_start
+* [image_stream_is_received](#image_stream_is_received)(group) - returns true if the stream has finished. Only used when also receiving images from the internet. Requires image_stream_receive to work.
+* [image_stream_progress](#image_stream_progress)(group) - Returns the progress of the stream as a value between 0-1. Requires image_stream_receive to work.
+* [image_stream_stop](#image_stream_stop)(group) - Stops the stream and clears all the data loaded so far.
 
 
 <a name="image_stream_start"/>
 
-### image_stream_start(group,tex_page_width,tex_page_height,sep)
+### image_stream_start(group, tex_page_width, tex_page_height, tex_sep, clamp, removeback)
 | Argument   | Description           |
 | ---------- | --------------------- |
-| group           | The name of the group |
 | tex_page_width  | Width of the texture pages in the group |
 | tex_page_height | Height of the texture pages in the group |
 | sep             | Distance between different images on the texture page. |
+| clamp           | Minimises sizes of subimages on texturepages |
+| removeback      | Indicates whether to make all pixels with the background colour (left-bottom pixel) transparent. |
 
-
-Returns: N/A
-
-#### Description
+Returns: true on success, false on failure
 
 Starts the image loading stream, you can add images onto the stream and load them either instantly or using the Image Loaded event for images from the internet. Use [image_stream_finish](#image_stream_finish) to finish loading them.
 
-#### Example
-```javascript
-image_group_create( "main" );
+The clamp option calculates the minimal visible size of each subimage on a texturepage. Image origin is fixed accordingly.
 
-image_stream_start( "main" , 256 , 256 , 0 );
-image_stream_add_3d( "main" , "baddie" , "http://mysite.com/baddie.png" , 4 , 8 , 16 );
-image_stream_add( "main" , "wall" , "wall.png" , 1 , 14 , 20 );
-image_stream_add( "main" , "player" , "http://mysite.com/player.png" , 15 , 8 , 16 );
-```
+![alt](https://i.imgur.com/K1vaaD1.png)
 
 <a name="image_stream_add"/>
 
 ### image_stream_add(group,identifier,fname,subimg,xorig,yorig)
 | Argument   | Description           |
 | ---------- | --------------------- |
-| group      | The name of the group |
 | identifier | A key that will later be used to find the image again. |
-| fname      | File location of the image |
+| fname      | File path or url of the image |
 | subimg     | Number of subimages |
-| xorig      | X position of the origin in the image. |
-| yorig      | Y position of the origin in the image. |
+| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of the image |
+| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of the image |
 
+Returns: Returns false on failure, true on success
 
-Returns: N/A
+Adds an image strip to the stream to be loaded. The fname can either be an url or a path on the device. Sandboxing rules apply.
 
-#### Description
+<a name="image_stream_add_sheet"/>
 
-Used to add the image into a stream for loading, the images will be loaded in using [image_load_finish](#image_load_finish)
+### image_stream_add_sheet(group,identifier,fname,hor_count,ver_count,xorig,yorig)
+| Argument   | Description           |
+| ---------- | --------------------- |
+| identifier | A key that will later be used to find the image again. |
+| fname      | File path or url of the image |
+| hor_count  | Number of subimages in each row |
+| ver_count  | Number of subimages in each column |
+| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of the image |
+| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of the image |
 
-#### Example
-```javascript
-image_group_create( "main" );
+Returns: Returns false on failure, true on success
 
-image_stream_start( "main" , 256 , 256 , 0 );
-image_stream_add_3d( "main" , "baddie" , "http://mysite.com/baddie.png" , 4 , 8 , 16 );
-image_stream_add( "main" , "wall" , "wall.png" , 1 , 14 , 20 );
-image_stream_add( "main" , "player" , "http://mysite.com/player.png" , 15 , 8 , 16 );
-```
+Adds an image sheet to the stream to be loaded. The fname can either be an url or a path on the device. Sandboxing rules apply. This also outputs a warning into the console in case the size of the image doesn't divide by hor_count and ver_count properly.
+
+<a name="image_stream_add_files"/>
+
+### image_stream_add_files(group,identifier,basename,xorig,yorig)
+| Argument   | Description           |
+| ---------- | --------------------- |
+| identifier | A key that will later be used to find the image again. |
+| basename   | Sprite filepath without the specified format or subimage |
+| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of the image |
+| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of the image |
+
+Returns: Returns false on failure, true on success
+
+Adds an image to the stream to be loaded. The basename reffers to the path of the subimages including its general name without the trailing subimage number or file format.
+
+This script supports .png, .jpg, .jpeg and .gif formats as do all other stream_add scripts. In case the basename is "coin" then the stream will look for files that start with "coin" and are followed by "_number" and any supported file format. In case there is a file called "coin_0_strip_0.png" or "coin_strip_0.png" then those will be ignored. Only "coin_0.png", "coin_1.jpg", "coin_2.gif" would be added to this image.
 
 <a name="image_stream_add_3d"/>
 
 ### image_stream_add_3d(group,identifier,fname,subimg,xorig,yorig)
 | Argument   | Description           |
 | ---------- | --------------------- |
-| group      | The name of the group |
 | identifier | A key that will later be used to find the image again. |
-| fname      | File location of the image |
+| fname      | File path or url of theimage |
 | subimg     | Number of subimages |
-| xorig      | X position of the origin in the image. |
-| yorig      | Y position of the origin in the image. |
+| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of the image |
+| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of the image |
 
+Returns: Returns false on failure, true on success
 
-Returns: N/A
+Adds an image to the stream to be loaded. The fname can either be an url or a path on the device. Sandboxing rules apply.
 
-#### Description
-
-Used to add the image into a stream for loading, the images will be loaded in using [image_load_finish](#image_load_finish)
-
-NOTE: This will set the image to have a separate texture page for all of its subimages which should only be used for 3D or cases when you need to get the texture of the image.
-
-#### Example
-```javascript
-image_group_create( "main" );
-
-image_stream_start( "main" , 256 , 256 , 0 );
-image_stream_add_3d( "main" , "baddie" , " baddie.png" , 4 , 8 , 16 );
-image_stream_add( "main" , "wall" , "wall.png" , 1 , 14 , 20 );
-
-image_stream_finish( "main" );
-img_baddie = image_group_find_image( "main" , "baddie" );
-img_wall = image_group_find_image( "main" , "wall" );
-```
-
+NOTE: This will set the image to have a separate texture for all of its subimages which should only be used for 3D or cases when you need to use the full texture of an image.
 
 <a name="image_stream_receive"/>
 
@@ -337,82 +241,11 @@ img_wall = image_group_find_image( "main" , "wall" );
 | group      | The name of the group |
 
 
-Returns: N/A
+Returns: Returns false in case it is used otuside an async event, true otherwise.
 
-#### Description
-
-Used in the “Image loaded” event. This will check if the images have loaded, if the loading fails, the image will be requested again so make sure that the image exists on the url. 
+Used in the “Image loaded” event. This will receive the images that belong to the group. In case a load has failed, it will be rerequested until it is received, hence you should make sure that all the links work beforehand.
 
 NOTE: This function MUST be used if you load images from the internet, [image_stream_progress](#image_stream_progress) and [image_stream_is_received](#image_stream_is_received) will not work properly without this.
-
-#### Example
-```javascript
-image_stream_receive( "main" );
-
-if( image_stream_is_received( "main" ) and image_stream_is_active( "main" ) ){
-    image_stream_finish( "main" );
-
-    globalvar img_coin , img_player;
-    img_coin = image_group_find_image( "main" , "coin" );
-    img_player = image_group_find_image( "main" , "player" );
-}
-```
-
-
-<a name="image_stream_is_received"/>
-
-### image_stream_is_received(group)
-| Argument   | Description           |
-| ---------- | --------------------- |
-| group      | The name of the group |
-
-
-Returns: Boolean
-
-#### Description
-
-Returns whether the image stream has finished or not. This function only works on active streams, use [image_stream_is_active](#image_stream_is_active) to make sure that the stream of the group is active.
-
-#### Example
-```javascript
-image_stream_receive( "main" );
-
-if( image_stream_is_received( "main" ) and image_stream_is_active( "main" ) ){
-    image_stream_finish( "main" );
-
-    globalvar img_coin , img_player;
-    img_coin = image_group_find_image( "main" , "coin" );
-    img_player = image_group_find_image( "main" , "player" );
-}
-```
-
-<a name="image_stream_is_active"/>
-
-### image_stream_is_active(group)
-| Argument   | Description           |
-| ---------- | --------------------- |
-| group      | The name of the group |
-
-
-Returns: Boolean
-
-#### Description
-
-Returns whether the image stream for the group specified has been started and is active or not.
-
-#### Example
-```javascript
-image_stream_receive( "main" );
-
-if( image_stream_is_received( "main" ) and image_stream_is_active( "main" ) ){
-    image_stream_finish( "main" );
-
-    globalvar img_coin , img_player;
-    img_coin = image_group_find_image( "main" , "coin" );
-    img_player = image_group_find_image( "main" , "player" );
-}
-```
-
 
 <a name="image_stream_finish"/>
 
@@ -426,41 +259,20 @@ Returns: N/A
 
 #### Description
 
-Sorts all of the loaded images onto texturepages and makes them ready for usage. This will only work if the image stream has finished loading the images, to check whether they are loaded [image_stream_is_received](#image_stream_is_received). if you are only loading images from the computer then you don’t need to use [image_stream_is_received](#image_stream_is_received).
+Sorts all of the loaded images onto texturepages and makes them ready for usage. In case you are loading images from the internet, this will only work if the image stream has finished loading the images. Use [image_stream_is_received](#image_stream_is_received) to check whether they are loaded and [image_stream_receive](#image_stream_receive) to receive them.
 
 #### Example
 ```javascript
-image_stream_receive( "main" );
+if( image_stream_is_active( "main" ) ){
+    if( image_stream_is_received( "main" ) ){
+        image_stream_finish( "main" );
 
-if( image_stream_is_received( "main" ) and image_stream_is_active( "main" ) ){
-    image_stream_finish( "main" );
-
-    globalvar img_coin , img_player;
-    img_coin = image_group_find_image( "main" , "coin" );
-    img_player = image_group_find_image( "main" , "player" );
+        globalvar img_coin, img_player;
+        img_coin = image_group_find_image( "main", "coin" );
+        img_player = image_group_find_image( "main", "player" );
+    }
 }
 ```
-
-<a name="image_stream_progress"/>
-
-### image_stream_progress(group)
-| Argument   | Description           |
-| ---------- | --------------------- |
-| group      | The name of the group |
-
-
-Returns: Real, value from 0-1
-
-#### Description
-
-Returns a value from 0-1 that shows how much of the group has been loaded. The larger the number the more has been loaded, 1 means that everything has been loaded and 0 means that nothing has been loaded.
-
-#### Example
-```javascript
-image_stream_receive( "main" );
-percentage_loaded = image_stream_progress( "main" ) * 100;
-```
-
 
 
 
@@ -475,7 +287,7 @@ Image cache can be used to store image groups into caches that can be saved as a
 Saving a group as an image cache.
 ```javascript
 var _cache = image_cache_create( "main" );
-image_cache_save( _cache , working_directory + "main.ic" );
+image_cache_save( _cache, working_directory + "main.ic" );
 image_cache_delete( _cache );
 ```
 
@@ -483,167 +295,17 @@ Loading the group from the image cache.
 ```javascript
 txg_main = image_group_create( "main" );
 var _cache = image_cache_load( working_directory + "main.ic" );
-image_cache_unpack( "main" , _cache );
+image_cache_unpack( "main", _cache );
 image_cache_delete( _cache );
 ```
+
+Each image cache that has been saved also has a version attached to it. Image_cache_load also supports loading older cache versions. The current cache version is 1.1.
 
 * [image_cache_create](#image_cache_create)(group)
 * [image_cache_save](#image_cache_save)(cache,fname)
 * [image_cache_load](#image_cache_load)(fname)
 * [image_cache_unpack](#image_cache_unpack)(group,cache)
 * [image_cache_delete](#image_cache_delete)(cache)
-
-
-<a name="image_cache_create"/>
-
-### image_cache_create(group)
-| Argument   | Description           |
-| ---------- | --------------------- |
-| group      | The name of the group |
-
-
-Returns: buffer/cache
-
-#### Description
-
-Generates a cache out of the image group, the cache itself is a buffer so you can use it in networking or any other buffer specific functions.
-
-The cache can be saved to improve the image group loading speeds.
-
-#### Example
-```javascript
-// Create Event
-txg_game = image_group_create( "game" );
-image_load_start( txg_game , 1024 , 1024 , 1 );
-    image_load_add_3d( "tex_grass" , working_directory + "tex_grass.png" , 1 , 0 , 0 );
-    image_load_add_3d( "tex_dirt " , working_directory + "tex_dirt.png" , 1 , 0 , 0 );
-    image_load_add_3d( "tex_stone" , working_directory + "tex_stone.png" , 1 , 0 , 0 );
-image_load_finish();
-
-img_grass = image_load_get( "tex_grass " );
-img_dirt = image_load_get( "tex_dirt" );
-img_stone = image_load_get( "tex_stone" );
-
-var _cache = image_cache_create( txg_game );
-image_cache_save( _cache , working_directory + "game.ic" );
-image_cache_delete( _cache );
-```
-
-
-<a name="image_cache_save"/>
-
-### image_cache_save(cache,fname)
-| Argument   | Description           |
-| ---------- | --------------------- |
-| cache      | The cache created using image_cache_create or image_cache_load |
-| fname      | The name to save the file as |
-
-Returns: Boolean
-
-#### Description
-
-Saves the cache as the specified file. You can load the cache in again using [image_cache_load](#image_cache_load).
-
-#### Example
-```javascript
-// Create Event
-txg_game = image_group_create( "game" );
-image_load_start( txg_game , 1024 , 1024 , 1 );
-    image_load_add_3d( "tex_grass" , working_directory + "tex_grass.png" , 1 , 0 , 0 );
-    image_load_add_3d( "tex_dirt " , working_directory + "tex_dirt.png" , 1 , 0 , 0 );
-    image_load_add_3d( "tex_stone" , working_directory + "tex_stone.png" , 1 , 0 , 0 );
-image_load_finish();
-
-img_grass = image_load_get( "tex_grass " );
-img_dirt = image_load_get( "tex_dirt" );
-img_stone = image_load_get( "tex_stone" );
-
-var _cache = image_cache_create( txg_game );
-image_cache_save( _cache , working_directory + "game.ic" );
-image_cache_delete( _cache );
-```
-
-
-
-
-<a name="image_cache_load"/>
-
-### image_cache_load(fname)
-| Argument   | Description           |
-| ---------- | --------------------- |
-| fname      | The path of the file to be loaded |
-
-
-Returns: buffer/cache or -1
-
-#### Description
-
-Loads the cache in from the specified file and makes sure that it is a cache file and its version is supported.
-
-#### Example
-```javascript
-var _cache = image_cache_load( working_directory + "game.ic" );
-image_cache_unpack( "game" , _cache );
-image_cache_delete( _cache );
-
-img_baddie = image_group_find_image("game" , "baddie" );
-img_player = image_group_find_image("game" , "player" );
-```
-
-
-
-
-<a name="image_cache_unpack"/>
-
-### image_cache_unpack(group,cache)
-| Argument   | Description           |
-| ---------- | --------------------- |
-| fname      | The path of the file to be loaded |
-
-
-Returns: Boolean
-
-#### Description
-
-Extracts the cache content into the group, if the group does not exist it will be created, if it does, it will be overwritten. This is faster than using the image_stream functions. Returns whether it unpacked or not, if not then no data has been overwritten and the group has not been created if it does not exist.
-
-#### Example
-```javascript
-var _cache = image_cache_load( working_directory + "game.ic" );
-image_cache_unpack( "game" , _cache );
-image_cache_delete( _cache );
-
-img_baddie = image_group_find_image("game" , "baddie" );
-img_player = image_group_find_image("game" , "player" );
-```
-
-
-
-
-<a name="image_cache_delete"/>
-
-### image_cache_delete(cache)
-| Argument   | Description           |
-| ---------- | --------------------- |
-| cache      | The cache created using image_cache_create or image_cache_load |
-
-
-Returns: N/A
-
-#### Description
-
-Deletes the cache from the memory.
-
-#### Example
-```javascript
-var _cache = image_cache_load( working_directory + "game.ic" );
-image_cache_unpack( "game" , _cache );
-image_cache_delete( _cache );
-
-img_baddie = image_group_find_image("game" , "baddie" );
-img_player = image_group_find_image("game" , "player" );
-```
-
 
 
 ---
@@ -664,15 +326,20 @@ if( image_get_identifier( image ) == "coin" ){
 * [image_get_height](#image_get_height)(ind) - Returns the height of the image.
 * [image_get_xoffset](#image_get_xoffset)(ind) - Returns the xoffset of the image.
 * [image_get_yoffset](#image_get_yoffset)(ind) - Returns the yoffset of the image.
+* [image_get_bbox_left](#image_get_bbox_left)(ind) - Returns the relative position of the left of the sprite bounding box. This value is given as a relative value based on the upper left corner (0,0). 
+* [image_get_bbox_top](#image_get_bbox_top)(ind) - Returns the relative position of the top of the sprite bounding box. This value is given as a relative value based on the upper left corner (0,0). 
+* [image_get_bbox_right](#image_get_bbox_right)(ind) - Returns the relative position of the right of the sprite bounding box. This value is given as a relative value based on the upper left corner (0,0). 
+* [image_get_bbox_bottom](#image_get_bbox_bottom)(ind) - Returns the relative position of the bottom of the sprite bounding box. This value is given as a relative value based on the upper left corner (0,0). 
+* [image_set_bbox](#image_set_bbox)(ind,left,top,right,bottom) - Sets the image boundign box to the specified values.
 * [image_get_uvs](#image_get_uvs)(ind,subimg)
 
 Returns an array with UV coords for the image subimg on the texture page, [0] = left, [1] = top, [2] = right and [3] = bottom.
 ```javascript
 var _uv = image_get_uvs( image );
-sh_params = shader_get_uniform( sh_outline , "UV" );
+sh_params = shader_get_uniform( sh_outline, "UV" );
 shader_set( sh_outline );
 shader_set_uniform_f_array(sh_params, _uv );
-draw_image( image , 0 , x , y );
+draw_image( image, 0, x, y );
 shader_reset();
 ```
 * [image_exists](#image_exists)(ind) - Returns whether the image exists or not.
@@ -686,34 +353,15 @@ NOTE: This returns the whole texture of the specific subimages texturegroup due 
 
 ```javascript
 var _tex;
-_tex = image_get_texture( img_wall , 0 );
-draw_primitive_begin_texture( pr_trianglestrip , _tex );
-draw_vertex_texture( 0 , 0 , 0 , 0 );
-draw_vertex_texture( 480 , 0 , 1 , 0 ); draw_vertex_texture( 480 , 640 , 1 , 1 );
-draw_vertex_texture( 0 , 640 , 0 , 1 );
+_tex = image_get_texture( img_wall, 0 );
+draw_primitive_begin_texture( pr_trianglestrip, _tex );
+draw_vertex_texture( 0, 0, 0, 0 );
+draw_vertex_texture( 480, 0, 1, 0 ); draw_vertex_texture( 480, 640, 1, 1 );
+draw_vertex_texture( 0, 640, 0, 1 );
 draw_primitive_end();
 ```
 * [image_save](#image_save)(ind,subimg,fname) - Saves the specific subimage(frame) of the image as a .png format image file.
 * [image_save_strip](#image_save_strip)(ind,fname) - Saves the image as a .png format image file.
-
-<a name="image_"/>
-
-### image_()
-| Argument   | Description           |
-| ---------- | --------------------- |
-| xxx      | xxx |
-
-
-Returns: 
-
-#### Description
-
-
-
-#### Example
-```javascript
-
-```
 
 
 ---
