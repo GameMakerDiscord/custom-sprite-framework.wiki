@@ -177,8 +177,8 @@ The clamp option calculates the minimal visible size of each subimage on a textu
 | identifier | A key that will later be used to find the image again. |
 | fname      | File path or url of the image |
 | subimg     | Number of subimages |
-| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of the image |
-| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of the image |
+| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of a subimage |
+| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of a subimage |
 
 Returns: Returns false on failure, true on success
 
@@ -193,8 +193,8 @@ Adds an image strip to the stream to be loaded. The fname can either be an url o
 | fname      | File path or url of the image |
 | hor_count  | Number of subimages in each row |
 | ver_count  | Number of subimages in each column |
-| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of the image |
-| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of the image |
+| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of a subimage |
+| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of a subimage |
 
 Returns: Returns false on failure, true on success
 
@@ -207,8 +207,8 @@ Adds an image sheet to the stream to be loaded. The fname can either be an url o
 | ---------- | --------------------- |
 | identifier | A key that will later be used to find the image again. |
 | basename   | Sprite filepath without the specified format or subimage |
-| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of the image |
-| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of the image |
+| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of a subimage |
+| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of a subimage |
 
 Returns: Returns false on failure, true on success
 
@@ -224,8 +224,8 @@ This script supports .png, .jpg, .jpeg and .gif formats as do all other stream_a
 | identifier | A key that will later be used to find the image again. |
 | fname      | File path or url of theimage |
 | subimg     | Number of subimages |
-| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of the image |
-| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of the image |
+| xorig      | Sprite origin as an UV value. 0.0 - left, 1.0 - right side of a subimage |
+| yorig      | Sprite origin as an UV value. 0.0 - top, 1.0 - bottom side of a subimage |
 
 Returns: Returns false on failure, true on success
 
